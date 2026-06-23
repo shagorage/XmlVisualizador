@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador y Editor de Mapeo XML</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        .container {
+            display: flex;
+            gap: 20px;
+        }
+        .panel {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            flex: 1;
+            max-height: 85vh;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        textarea {
+            width: 100%;
+            height: 200px;
+            font-family: monospace;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            resize: vertical;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+            flex-shrink: 0;
+        }
+        button:hover { background-color: #2980b9; }
+        
+        /* Estilos de la vista visual */
+        h2 { color: #2980b9; margin-top: 0; font-size: 1.2em;}
+        .seccion { margin-bottom: 20px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 5px; background: #fafafa;}
+        .config-list { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .config-list li { background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        
+        .nodo-card { border-left: 4px solid #e67e22; background: #fff; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .nodo-title { font-weight: bold; color: #d35400; margin-bottom: 10px; display: flex; justify-content: space-between;}
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; color: #333; }
+        .badge { background: #34495e; color: white; padding: 2px 6px; border-radius: 12px; font-size: 0.8em; display: inline-block;}
+        .badge.columna { background: #27ae60; }
+        .badge.fijo { background: #8e44ad; }
+        .badge.nodo { background: #e74c3c; font-weight: bold; margin-right: 5px;}
+
+        /* Estilos del nuevo simulador */
+        .simulador-container {
+            margin-top: 20px;
+            border: 2px solid #e74c3c; /* Borde rojo como en tu imagen */
+            border-radius: 8px;
+            padding: 15px;
+            background-color: #fff;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+        .simulador-container h2 {
+            color: #e74c3c;
+            border-bottom: 1px solid #fadbd8;
+            padding-bottom: 5px;
+        }
+        .columna-grupo {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #fdf2e9;
+            border-left: 4px solid #f39c12;
+            border-radius: 4px;
+        }
+        .columna-titulo {
+            font-weight: bold;
+            color: #d35400;
+            margin-bottom: 8px;
+            font-size: 1.1em;
+        }
+        .campo-capturable {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            background: white;
+            padding: 5px 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+        }
+        .campo-label {
+            flex: 1;
+            font-size: 0.9em;
+            color: #333;
+            display: flex;
+            align-items: center;
+        }
+        .campo-input {
+            flex: 1;
+            padding: 6px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+        .atributo-fijo-txt {
+            color: #2980b9;
+            font-weight: bold;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Visualizador de Plantillas de Extracción (XML)</h1>
+
+    <div class="container">
+        <div class="panel">
+            <div>
+                <h2>1. Pega tu código XML aquí</h2>
+                <textarea id="xmlInput" placeholder="Pega el código XML aquí..."></textarea>
+                <button onclick="procesarXML()">Generar Vista y Simulador</button>
+            </div>
+            
+            <div class="simulador-container" id="simuladorPanel" style="display: none;">
+                <h2>Simulador de TXT (Campos Capturables)</h2>
+                <div id="simuladorContenido"></div>
+            </div>
+        </div>
+
+        <div class="panel" id="resultadoPanel">
+            <h2>2. Vista Estructurada</h2>
+            <p style="color: #7f8c8d;">Haz clic en el botón para visualizar el XML.</p>
+            <div id="vistaVisual"></div>
+        </div>
+    </div>
+
+    <script>
+        function procesarXML() {
+            const xmlText = document.getElementById('xmlInput').value.trim();
+            const contenedorVisual = document.getElementById('vistaVisual');
+            const simuladorPanel = document.getElementById('simuladorPanel');
+            const simuladorContenido = document.getElementById('simuladorContenido');
+            
+            if (!xmlText) {
+                alert("Por favor, pega un XML válido en la caja de texto.");
+                return;
+            }
+
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+
+            if (xmlDoc.getElementsByTagName("parsererror").length > 0) {
+                contenedorVisual.innerHTML = '<p style="color: red;"><strong>Error:</strong> El XML tiene errores de sintaxis (etiquetas mal cerradas, caracteres inválidos, etc).</p>';
+                simuladorPanel.style.display = 'none';
+                return;
+            }
+
+            // ==========================================
+            // 1. GENERACIÓN DE LA VISTA ESTRUCTURADA
+            // ==========================================
+            let htmlSalida = "";
+
+            const config = xmlDoc.querySelector("CONFIG");
+            if (config) {
+                htmlSalida += `<div class="seccion">
+                                <h2>Configuración General</h2>
+                                <ul class="config-list">`;
+                for (let hijo of config.children) {
+                    htmlSalida += `<li><strong>${hijo.tagName}:</strong> ${hijo.textContent}</li>`;
+                }
+                htmlSalida += `</ul></div>`;
+            }
+
+            const nodosPrincipales = xmlDoc.querySelectorAll("PLANTILLA > NODOS > NODO");
+            if (nodosPrincipales.length > 0) {
+                htmlSalida += `<div class="seccion"><h2>Estructura de Nodos a Mapear</h2>`;
+                nodosPrincipales.forEach(nodo => {
+                    htmlSalida += renderizarNodo(nodo);
+                });
+                htmlSalida += `</div>`;
+            }
+
+            const diccionarios = xmlDoc.querySelectorAll("DICCIONARIO > DIC");
+            if (diccionarios.length > 0) {
+                htmlSalida += `<div class="seccion"><h2>Diccionarios de Traducción</h2>`;
+                diccionarios.forEach(dic => {
+                    htmlSalida += `<strong>Regla ID: ${dic.getAttribute("ID")}</strong><ul>`;
+                    const datos = dic.querySelectorAll("DATO");
+                    datos.forEach(dato => {
+                        htmlSalida += `<li>Si viene <b>"${dato.getAttribute("CODIGO")}"</b> → Cambiar a <b>"${dato.getAttribute("VALOR")}"</b></li>`;
+                    });
+                    htmlSalida += `</ul>`;
+                });
+                htmlSalida += `</div>`;
+            }
+
+            contenedorVisual.innerHTML = htmlSalida;
+
+            // ==========================================
+            // 2. GENERACIÓN DEL SIMULADOR (RECUADRO ROJO)
+            // ==========================================
+            generarSimulador(xmlDoc, simuladorContenido);
+            simuladorPanel.style.display = 'block';
+        }
+
+        function renderizarNodo(nodoDOM) {
+            let nombreElemento = nodoDOM.getAttribute("NOMBREELEMENTO") || "Nodo Sin Nombre";
+            let llave = nodoDOM.getAttribute("KEY") || "N/A";
+            
+            let html = `<div class="nodo-card">
+                            <div class="nodo-title">
+                                <span>Etiqueta XML: &lt;${nombreElemento}&gt;</span>
+                                <span class="badge">KEY: ${llave}</span>
+                            </div>`;
+            
+            const atributosContainer = Array.from(nodoDOM.children).find(c => c.tagName === "ATRIBUTOS");
+            if (atributosContainer) {
+                const atributos = Array.from(atributosContainer.children).filter(c => c.tagName === "ATR");
+                if (atributos.length > 0) {
+                    html += `<table>
+                                <thead>
+                                    <tr>
+                                        <th>Atributo</th>
+                                        <th>Origen del Dato</th>
+                                        <th>Observaciones / Funciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>`;
+                    atributos.forEach(atr => {
+                        let nombreAtr = atr.getAttribute("NOMBREELEMENTO");
+                        let col = atr.getAttribute("NOCOLUMNA");
+                        let fijo = atr.getAttribute("FIJO");
+                        
+                        let origen = "";
+                        if (col !== "N/A" && col !== null) {
+                            origen = `<span class="badge columna">Columna TXT: ${col}</span>`;
+                        } else if (fijo !== null) {
+                            origen = `<span class="badge fijo">Valor Fijo: "${fijo}"</span>`;
+                        } else {
+                            origen = `<i>No definido</i>`;
+                        }
+
+                        let funcionesHTML = "";
+                        const funciones = atr.querySelectorAll("FUNCION");
+                        funciones.forEach(func => {
+                            funcionesHTML += `➤ Función: <b>${func.getAttribute("NOMBRE")}</b> (${func.getAttribute("PARAM1")})<br>`;
+                        });
+
+                        html += `<tr>
+                                    <td><b>${nombreAtr}</b></td>
+                                    <td>${origen}</td>
+                                    <td>${funcionesHTML}</td>
+                                 </tr>`;
+                    });
+                    html += `</tbody></table>`;
+                }
+            }
+
+            const nodosContainer = Array.from(nodoDOM.children).find(c => c.tagName === "NODOS");
+            if (nodosContainer) {
+                const subNodos = Array.from(nodosContainer.children).filter(c => c.tagName === "NODO");
+                if (subNodos.length > 0) {
+                    html += `<div style="margin-left: 20px; margin-top: 15px; border-left: 2px dashed #bdc3c7; padding-left: 15px;">
+                                <h4 style="margin:0 0 10px 0; color:#7f8c8d;">Sub-nodos de ${nombreElemento}:</h4>`;
+                    subNodos.forEach(subNodo => {
+                        html += renderizarNodo(subNodo);
+                    });
+                    html += `</div>`;
+                }
+            }
+
+            html += `</div>`;
+            return html;
+        }
+
+        function generarSimulador(xmlDoc, contenedor) {
+            // Arreglo para guardar todos los campos que dependen de una columna
+            let camposCapturables = [];
+
+            // Buscar todos los elementos NODO en cualquier nivel
+            const todosLosNodos = xmlDoc.querySelectorAll("NODO");
+
+            todosLosNodos.forEach(nodo => {
+                let nombreNodo = nodo.getAttribute("NOMBREELEMENTO") || "Nodo";
+                
+                const atributosContainer = Array.from(nodo.children).find(c => c.tagName === "ATRIBUTOS");
+                if (!atributosContainer) return;
+
+                const atrs = Array.from(atributosContainer.children).filter(c => c.tagName === "ATR");
+                
+                // Buscar si existe un ATR llamado "ATRIBUTO" para usar su valor fijo (Ej. M3PAD)
+                let valorEspecialAtributo = null;
+                const atrEspecial = atrs.find(a => a.getAttribute("NOMBREELEMENTO") === "ATRIBUTO");
+                if (atrEspecial) {
+                    valorEspecialAtributo = atrEspecial.getAttribute("FIJO");
+                }
+
+                // Recorrer los atributos buscando los que tienen NOCOLUMNA válido
+                atrs.forEach(atr => {
+                    let col = atr.getAttribute("NOCOLUMNA");
+                    let nombreCampo = atr.getAttribute("NOMBREELEMENTO");
+
+                    // Validar que la columna sea un número
+                    if (col && col !== "N/A" && !isNaN(parseInt(col))) {
+                        camposCapturables.push({
+                            columna: parseInt(col),
+                            nodo: nombreNodo,
+                            atributoEspecial: valorEspecialAtributo,
+                            campoTexto: nombreCampo
+                        });
+                    }
+                });
+            });
+
+            // Agrupar por número de columna
+            let agrupadoPorColumna = {};
+            camposCapturables.forEach(campo => {
+                if (!agrupadoPorColumna[campo.columna]) {
+                    agrupadoPorColumna[campo.columna] = [];
+                }
+                agrupadoPorColumna[campo.columna].push(campo);
+            });
+
+            // Ordenar las llaves de las columnas de menor a mayor (0, 1, 2...)
+            let columnasOrdenadas = Object.keys(agrupadoPorColumna).map(Number).sort((a, b) => a - b);
+
+            // Generar el HTML del simulador
+            let htmlSimulador = "";
+            
+            if (columnasOrdenadas.length === 0) {
+                htmlSimulador = "<p>No se detectaron campos mapeados a columnas numéricas del TXT.</p>";
+            } else {
+                columnasOrdenadas.forEach(numColumna => {
+                    htmlSimulador += `<div class="columna-grupo">
+                                        <div class="columna-titulo">Columna TXT: ${numColumna}</div>`;
+                    
+                    agrupadoPorColumna[numColumna].forEach(detalles => {
+                        // Construir la etiqueta (Label)
+                        let labelHTML = `<span class="badge nodo">${detalles.nodo}</span>`;
+                        
+                        if (detalles.atributoEspecial) {
+                            labelHTML += `<span class="atributo-fijo-txt">${detalles.atributoEspecial}</span> ➔ ${detalles.campoTexto}`;
+                        } else {
+                            labelHTML += `➔ ${detalles.campoTexto}`;
+                        }
+
+                        htmlSimulador += `<div class="campo-capturable">
+                                            <div class="campo-label">${labelHTML}</div>
+                                            <input type="text" class="campo-input" placeholder="Valor col ${numColumna}...">
+                                          </div>`;
+                    });
+
+                    htmlSimulador += `</div>`;
+                });
+            }
+
+            contenedor.innerHTML = htmlSimulador;
+        }
+    </script>
+</body>
+</html>
